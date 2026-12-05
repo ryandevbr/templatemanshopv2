@@ -3,7 +3,8 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/ProductCard";
 import { CATEGORIES, productsQuery, settingsQuery } from "@/lib/products";
-import { STORE_CONFIG, storeTagline, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import { STORE_CONFIG, storeConfig, storeTagline, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import type { FlexibleStoreConfig } from "@/types/store";
 
 export const Route = createFileRoute("/")({
   validateSearch: (s: Record<string, unknown>): { cat?: string } =>
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const config = storeConfig as FlexibleStoreConfig;
   const { data: products } = useSuspenseQuery(productsQuery);
   const { data: settings } = useSuspenseQuery(settingsQuery);
   const { cat = "todos" } = Route.useSearch();
@@ -35,15 +37,15 @@ function Index() {
         <img src={settings.hero_banner_url || settings.banner_url || "/hero.jpg"} alt="" fetchPriority="high" className="absolute inset-0 -z-10 h-full w-full object-cover object-right opacity-70" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-background via-background/85 to-background/10" />
         <div className="mx-auto flex min-h-[78vh] max-w-7xl flex-col justify-center px-6 py-24">
-          <p className="text-xs uppercase tracking-[0.4em] text-primary">{STORE_CONFIG.hero?.badge || STORE_CONFIG.name || "Destaques da loja"}</p>
-          <h1 className="mt-5 max-w-2xl font-display text-5xl leading-[1.05] md:text-7xl">{settings.hero_title || STORE_CONFIG.hero?.title || storeTagline}</h1>
+          <p className="text-xs uppercase tracking-[0.4em] text-primary">{config.hero?.badge || STORE_CONFIG.name || "Destaques da loja"}</p>
+          <h1 className="mt-5 max-w-2xl font-display text-5xl leading-[1.05] md:text-7xl">{settings.hero_title || config.hero?.title || storeTagline}</h1>
           <p className="mt-6 max-w-xl text-base text-foreground/75 md:text-lg">
-            {settings.hero_subtitle || STORE_CONFIG.hero?.subtitle || "Conheça as novidades e encontre suas próximas peças favoritas."}
+            {settings.hero_subtitle || config.hero?.subtitle || "Conheça as novidades e encontre suas próximas peças favoritas."}
           </p>
           <div className="mt-10 flex flex-wrap gap-3">
-            <Button size="lg" className="h-12 px-8" onClick={() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" })}>{STORE_CONFIG.hero?.primaryCta || "Explorar Catálogo"}</Button>
+            <Button size="lg" className="h-12 px-8" onClick={() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" })}>{config.hero?.primaryCta || "Explorar Catálogo"}</Button>
             {storeWhatsapp && <Button size="lg" variant="outline" className="h-12 border-primary bg-transparent px-8 text-foreground hover:bg-primary/10" asChild>
-              <a href={whatsappLink()} target="_blank" rel="noreferrer">{STORE_CONFIG.hero?.whatsappCta || "Falar no WhatsApp"}</a>
+              <a href={whatsappLink()} target="_blank" rel="noreferrer">{config.hero?.whatsappCta || "Falar no WhatsApp"}</a>
             </Button>}
           </div>
         </div>

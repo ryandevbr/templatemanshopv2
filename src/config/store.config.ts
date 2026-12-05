@@ -1,45 +1,11 @@
-export type StoreThemeConfig = {
-  primary?: string;
-  secondary?: string;
-  background?: string;
-  surface?: string;
-  foreground?: string;
-  primaryColor?: string;
-  backgroundColor?: string;
-  textColor?: string;
-};
+import type { FlexibleStoreConfig, FlexibleStoreTheme } from "@/types/store";
 
-export type StoreConfig = {
-  storeSlug?: string;
-  name?: string;
-  tagline?: string;
-  shortDescription?: string;
-  whatsapp?: string;
-  whatsappNumber?: string;
-  whatsappDisplay?: string;
-  instagramHandle?: string;
-  instagramUrl?: string;
-  instagram?: string;
-  logo?: string;
-  logoUrl?: string;
-  theme?: StoreThemeConfig;
-  physicalStore?: boolean | string | { address?: string; openingHours?: string };
-  address?: string;
-  openingHours?: string;
-  hero?: {
-    badge?: string;
-    title?: string;
-    subtitle?: string;
-    primaryCta?: string;
-    whatsappCta?: string;
-  };
-  supabaseUrl?: string;
-  supabaseAnonKey?: string;
-  niche?: string;
-  splashScreen?: { enabled?: boolean };
-};
+export type StoreNiche = string;
+export type { FlexibleStoreConfig } from "@/types/store";
+export type StoreThemeConfig = FlexibleStoreTheme;
+export type StoreConfig = FlexibleStoreConfig;
 
-const DEFAULT_STORE_CONFIG: StoreConfig = {
+const DEFAULT_STORE_CONFIG: FlexibleStoreConfig = {
   storeSlug: "traje-comstore",
   name: "Traje.com | Moda Masculina",
   tagline: "Do básico ao sofisticado sem complicação",
@@ -56,34 +22,40 @@ const DEFAULT_STORE_CONFIG: StoreConfig = {
 };
 
 const injected = globalThis as typeof globalThis & {
-  STORE_CONFIG?: StoreConfig;
+  STORE_CONFIG?: FlexibleStoreConfig;
+  storeConfig?: FlexibleStoreConfig;
   ACTIVE_STORE_SLUG?: string;
 };
+
+const injectedStoreConfig = injected.storeConfig || injected.STORE_CONFIG;
 
 export const ACTIVE_STORE_SLUG =
   injected.ACTIVE_STORE_SLUG ||
   (import.meta.env["ACTIVE_STORE_SLUG"] as string | undefined) ||
   (import.meta.env["VITE_STORE_SLUG"] as string | undefined) ||
   (typeof process !== "undefined" ? process.env["ACTIVE_STORE_SLUG"] : undefined) ||
-  injected.STORE_CONFIG?.storeSlug ||
+  injectedStoreConfig?.slug ||
+  injectedStoreConfig?.storeSlug ||
   DEFAULT_STORE_CONFIG.storeSlug!;
 
-export const STORE_CONFIG: StoreConfig = {
+export const storeConfig: FlexibleStoreConfig = {
   ...DEFAULT_STORE_CONFIG,
-  ...injected.STORE_CONFIG,
+  ...injectedStoreConfig,
   storeSlug: ACTIVE_STORE_SLUG,
-  theme: { ...DEFAULT_STORE_CONFIG.theme, ...injected.STORE_CONFIG?.theme },
-  hero: { ...DEFAULT_STORE_CONFIG.hero, ...injected.STORE_CONFIG?.hero },
+  theme: { ...DEFAULT_STORE_CONFIG.theme, ...injectedStoreConfig?.theme },
+  hero: { ...DEFAULT_STORE_CONFIG.hero, ...injectedStoreConfig?.hero },
   supabaseUrl:
-    injected.STORE_CONFIG?.supabaseUrl ||
+    injectedStoreConfig?.supabaseUrl ||
     (import.meta.env["VITE_SUPABASE_URL"] as string | undefined) ||
     "",
   supabaseAnonKey:
-    injected.STORE_CONFIG?.supabaseAnonKey ||
+    injectedStoreConfig?.supabaseAnonKey ||
     (import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ||
     (import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as string | undefined) ||
     "",
 };
+
+export const STORE_CONFIG: FlexibleStoreConfig = storeConfig;
 
 export const storeWhatsapp = STORE_CONFIG.whatsapp || STORE_CONFIG.whatsappNumber || "";
 export const storeTagline = STORE_CONFIG.tagline || STORE_CONFIG.shortDescription || "";

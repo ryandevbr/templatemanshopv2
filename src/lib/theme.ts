@@ -1,4 +1,5 @@
-import { STORE_CONFIG } from "@/config/store.config";
+import { storeConfig } from "@/config/store.config";
+import type { FlexibleStoreTheme } from "@/types/store";
 
 const DARK_FALLBACK = "#111827";
 const LIGHT_FALLBACK = "#FFFFFF";
@@ -26,8 +27,8 @@ export function contrastColor(hex?: string): string {
   return luminance(hex) > 0.179 ? DARK_FALLBACK : LIGHT_FALLBACK;
 }
 
-export function storeThemeVars(): Record<string, string> {
-  const t = STORE_CONFIG.theme ?? {};
+export function storeThemeVars(theme: FlexibleStoreTheme = storeConfig.theme ?? {}): Record<string, string> {
+  const t = theme;
   const primary = normalizeHex(t.primary || t.primaryColor, "#B08D57");
   const background = normalizeHex(t.background || t.backgroundColor, DARK_FALLBACK);
   const foreground = normalizeHex(t.foreground || t.textColor, LIGHT_FALLBACK);

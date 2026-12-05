@@ -4,7 +4,26 @@ import { useQuery } from "@tanstack/react-query";
 import { Menu, ShoppingBag, X, MessageCircle, MapPin, Clock, Instagram } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { settingsQuery } from "@/lib/products";
-import { STORE_CONFIG, storeLogo, storeTagline, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import { STORE_CONFIG, storeConfig, storeLogo, storeTagline, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import type { FlexibleStoreConfig } from "@/types/store";
+
+const config = storeConfig as FlexibleStoreConfig;
+
+function physicalAddress(): string {
+  const physical = config.physicalStore;
+  if (physical && typeof physical === "object") {
+    return physical.address || physical.cityState || config.address || "";
+  }
+  return config.address || "";
+}
+
+function physicalHours(): string {
+  const physical = config.physicalStore;
+  if (physical && typeof physical === "object") {
+    return physical.hours || physical.openingHours || config.openingHours || "";
+  }
+  return config.openingHours || "";
+}
 
 const NAV = [
   { label: "Novidades", cat: "todos" },
@@ -15,16 +34,9 @@ const NAV = [
 
 export function AnnouncementBar() {
   const { data } = useQuery(settingsQuery);
-  const physicalStore = STORE_CONFIG.physicalStore;
-  const address = typeof physicalStore === "object" && physicalStore
-    ? physicalStore.address || STORE_CONFIG.address || ""
-    : typeof physicalStore === "string"
-      ? physicalStore
-      : STORE_CONFIG.address || "";
-  const hours = typeof physicalStore === "object" && physicalStore
-    ? physicalStore.openingHours || STORE_CONFIG.openingHours || ""
-    : STORE_CONFIG.openingHours || "";
-  const fallbackAnnouncement = [address, hours, storeWhatsapp ? "Peça pelo WhatsApp" : ""].filter(Boolean).join(" • ");
+  const address = physicalAddress();
+  const hours = physicalHours();
+  const fallbackAnnouncement = [config.defaultAnnouncement, address, hours, storeWhatsapp ? "Peça pelo WhatsApp" : ""].filter(Boolean).join(" • ");
   return (
     <div className="bg-primary px-4 py-2 text-center text-[11px] font-medium tracking-wide text-primary-foreground sm:text-xs">
       {data?.announcement || fallbackAnnouncement}
@@ -67,29 +79,27 @@ export function StoreHeader() {
 }
 
 export function StoreFooter() {
-  const physicalStore = STORE_CONFIG.physicalStore;
-  const physicalAddress = typeof physicalStore === "object" && physicalStore
-    ? physicalStore.address || STORE_CONFIG.address || ""
-    : typeof physicalStore === "string"
-      ? physicalStore
-      : STORE_CONFIG.address || "";
-  const openingHours = typeof physicalStore === "object" && physicalStore
-    ? physicalStore.openingHours || STORE_CONFIG.openingHours || ""
-    : STORE_CONFIG.openingHours || "";
-  const showPhysicalStore = physicalStore !== false;
-  const instagramHandle = STORE_CONFIG.instagramHandle || STORE_CONFIG.instagram || "";
-  const instagramUrl = STORE_CONFIG.instagramUrl || (instagramHandle ? `https://instagram.com/${instagramHandle.replace(/^@/, "")}` : "");
+  const physicalStore = config.physicalStore;
+  const showPhysicalStore = typeof physicalStore === "object" && physicalStore !== null
+    ? physicalStore.active !== false
+    : physicalStore !== false;
+  const address = physicalAddress();
+  const openingHours = physicalHours();
+  const instagramHandle = config.instagramHandle || config.instagram || "";
+  const instagramUrl = config.instagramUrl || (instagramHandle.startsWith("http")
+    ? instagramHandle
+    : instagramHandle ? `https://instagram.com/${instagramHandle.replace(/^@/, "")}` : "");
   return (
     <footer id="loja" className="scroll-mt-24">
       {showPhysicalStore && <section className="bg-cream text-cream-foreground">
         <div className="mx-auto grid max-w-7xl gap-10 px-6 py-20 md:grid-cols-2">
           <div>
             <p className="text-xs uppercase tracking-[0.3em] text-primary">Visite-nos</p>
-            <h2 className="mt-3 font-display text-4xl md:text-5xl">Nossa Loja Física</h2>
+            <h2 className="mt-3 font-display text-4xl md:text-5xl">{typeof physicalStore === "object" && physicalStore?.title ? physicalStore.title : "Nossa Loja Física"}</h2>
             <p className="mt-4 max-w-md text-cream-foreground/70">Venha provar as peças pessoalmente e receber atendimento de quem entende de estilo masculino.</p>
           </div>
           <ul className="space-y-5 text-sm">
-            {physicalAddress && <li className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-primary" />{physicalAddress}</li>}
+            {address && <li className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-primary" />{address}</li>}
             {openingHours && <li className="flex gap-3"><Clock className="h-5 w-5 shrink-0 text-primary" />{openingHours}</li>}
             {storeWhatsapp && <li className="flex gap-3"><MessageCircle className="h-5 w-5 shrink-0 text-primary" /><a href={whatsappLink()} target="_blank" rel="noreferrer" className="hover:underline">{STORE_CONFIG.whatsappDisplay || storeWhatsapp}</a></li>}
             {instagramUrl && <li className="flex gap-3"><Instagram className="h-5 w-5 shrink-0 text-primary" /><a href={instagramUrl} target="_blank" rel="noreferrer" className="hover:underline">{instagramHandle}</a></li>}
