@@ -30,20 +30,52 @@ export function contrastColor(hex?: string): string {
 }
 
 export function storeThemeVars(theme: FlexibleStoreTheme = storeConfig.theme ?? {}): Record<string, string> {
-  const t = theme;
-  const primary = normalizeHex(t.primary || t.primaryColor, "#B08D57");
-  const background = normalizeHex(t.background || t.backgroundColor, DARK_FALLBACK);
-  const foreground = normalizeHex(t.foreground || t.textColor, LIGHT_FALLBACK);
-  const secondary = normalizeHex(t.secondary, "#374151");
-  const surface = normalizeHex(t.surface, "#1F2937");
+  const primary = normalizeHex(theme.primary, "#B08D57");
+  const primaryHover = normalizeHex(theme.primaryHover, primary);
+  const secondary = normalizeHex(theme.secondary, "#374151");
+  const background = normalizeHex(theme.background, DARK_FALLBACK);
+  const surface = normalizeHex(theme.surface, "#1F2937");
+  const foreground = normalizeHex(theme.foreground, LIGHT_FALLBACK);
+  const mutedForeground = normalizeHex(
+    theme.mutedForeground,
+    contrastColor(background) === LIGHT_FALLBACK ? "#D1D5DB" : "#4B5563",
+  );
+  const primaryForeground = contrastColor(primary);
+  const secondaryForeground = contrastColor(secondary);
+  const border = `color-mix(in srgb, ${foreground} 14%, transparent)`;
+  const input = `color-mix(in srgb, ${foreground} 22%, transparent)`;
+  const muted = `color-mix(in srgb, ${surface} 78%, ${foreground})`;
   return {
     "--primary": primary,
-    "--ring": primary,
+    "--primary-hover": primaryHover,
+    "--primary-foreground": primaryForeground,
     "--secondary": secondary,
+    "--secondary-foreground": secondaryForeground,
     "--card": surface,
+    "--card-foreground": foreground,
+    "--popover": surface,
+    "--popover-foreground": foreground,
+    "--muted": muted,
+    "--muted-foreground": mutedForeground,
+    "--accent": secondary,
+    "--accent-foreground": secondaryForeground,
     "--background": background,
     "--foreground": foreground,
-    "--primary-foreground": contrastColor(primary),
+    "color-scheme": luminance(background) > 0.45 ? "light" : "dark",
+    "--border": border,
+    "--input": input,
+    "--ring": primary,
+    "--graphite": background,
+    "--cream": surface,
+    "--cream-foreground": foreground,
+    "--sidebar": surface,
+    "--sidebar-foreground": foreground,
+    "--sidebar-primary": primary,
+    "--sidebar-primary-foreground": primaryForeground,
+    "--sidebar-accent": secondary,
+    "--sidebar-accent-foreground": secondaryForeground,
+    "--sidebar-border": border,
+    "--sidebar-ring": primary,
   };
 }
 

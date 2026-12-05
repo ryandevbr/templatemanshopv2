@@ -52,7 +52,7 @@ function Index() {
         </div>
       </section>
 
-      <section id="catalogo" className="scroll-mt-24 bg-graphite py-20">
+      <section id="catalogo" className="scroll-mt-24 bg-background py-20">
         <div className="mx-auto max-w-7xl px-6">
           <div className="text-center">
             <p className="text-xs uppercase tracking-[0.35em] text-primary">Catálogo</p>

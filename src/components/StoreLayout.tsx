@@ -92,12 +92,12 @@ export function StoreFooter() {
     : instagramHandle ? `https://instagram.com/${instagramHandle.replace(/^@/, "")}` : "");
   return (
     <footer id="loja" className="scroll-mt-24">
-      {showPhysicalStore && <section className="bg-cream text-cream-foreground">
+      {showPhysicalStore && <section className="bg-card text-card-foreground">
         <div className="mx-auto grid max-w-7xl gap-10 px-6 py-20 md:grid-cols-2">
           <div>
             <p className="text-xs uppercase tracking-[0.3em] text-primary">Visite-nos</p>
             <h2 className="mt-3 font-display text-4xl md:text-5xl">{typeof physicalStore === "object" && physicalStore?.title ? physicalStore.title : "Nossa Loja Física"}</h2>
-            <p className="mt-4 max-w-md text-cream-foreground/70">Venha provar as peças pessoalmente e receber atendimento de quem entende de estilo masculino.</p>
+            <p className="mt-4 max-w-md text-muted-foreground">Venha provar as peças pessoalmente e receber atendimento de quem entende de estilo masculino.</p>
           </div>
           <ul className="space-y-5 text-sm">
             {address && <li className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-primary" />{address}</li>}

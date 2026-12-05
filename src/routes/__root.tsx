@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import type React from "react";
 
 import appCss from "../styles.css?url";
@@ -17,7 +17,7 @@ import { CartDrawer } from "@/components/CartDrawer";
 import SplashScreen from "@/components/SplashScreen";
 import { AnnouncementBar, StoreHeader, StoreFooter, WhatsAppFloat } from "@/components/StoreLayout";
 import { Toaster } from "@/components/ui/sonner";
-import { applyStoreTheme, storeThemeVars } from "@/lib/theme";
+import { storeThemeVars } from "@/lib/theme";
 import { useLocation } from "@tanstack/react-router";
 import { STORE_CONFIG } from "@/config/store.config";
 import { storeTagline } from "@/lib/store-config";
@@ -34,7 +34,7 @@ function NotFoundComponent() {
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             Go home
           </Link>
@@ -63,7 +63,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             Try again
           </button>
@@ -127,7 +127,6 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const isAdmin = useLocation().pathname.startsWith("/admin");
-  useEffect(() => applyStoreTheme(), []);
 
   return (
     <QueryClientProvider client={queryClient}>
