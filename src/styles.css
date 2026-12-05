@@ -32,6 +32,7 @@
 @theme inline {
   --font-display: "Cormorant Garamond", "Cinzel", serif;
   --font-sans: "Inter", "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --shadow-soft: 0 12px 32px rgb(0 0 0 / 0.14);
   --color-graphite: var(--graphite);
   --color-cream: var(--cream);
   --color-cream-foreground: var(--cream-foreground);

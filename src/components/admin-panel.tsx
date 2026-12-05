@@ -1,64 +1,63 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { Image as ImageIcon, LogOut, Package, Pencil, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
 import type { FlexibleStoreConfig } from "@/types/store";
-import { storeLogo } from "@/lib/store-config";
 import { CATEGORIES, type Product } from "@/lib/products";
 import { uploadStoreAsset } from "@/integrations/supabase/store-assets";
 import { formatBRL, parseBRL } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 
-type Form = Omit<Product, "id" | "price" | "sale_price" | "is_on_sale" | "sold_out" | "sizes" | "images"> & {
-  id?: string;
-  price: string;
-  sale_price: string;
-  is_on_sale: boolean;
-  sold_out: boolean;
-  sizes: string;
-  images: string;
-};
-type HeroBanner = { id: string; image_url: string; active: boolean; position: number };
-const EMPTY: Form = { name: "", description: "", price: "", sale_price: "", is_on_sale: false, sold_out: false, category: "polo", sizes: "P, M, G, GG", material: "", image_url: "", images: "", badge: null, featured: false, active: true };
-const list = (s: string) => s.split(/[,;|]/).map((x) => x.trim()).filter(Boolean);
 const storeConfig = STORE_CONFIG as FlexibleStoreConfig;
 const STORE_SLUG = (import.meta.env["VITE_STORE_SLUG"] as string | undefined) || ACTIVE_STORE_SLUG;
 
-function supabaseConfigIssue(): string | null {
+type HeroBanner = { id: string; image_url: string; active: boolean; position: number };
+type ProductForm = {
+  id?: string;
+  name: string;
+  category: string;
+  price: string;
+  salePrice: string;
+  sizes: string;
+  description: string;
+  material: string;
+  imageUrl: string;
+  images: string;
+  isOnSale: boolean;
+  featured: boolean;
+  soldOut: boolean;
+};
+
+const EMPTY_FORM: ProductForm = {
+  name: "",
+  category: "polo",
+  price: "",
+  salePrice: "",
+  sizes: "P, M, G, GG",
+  description: "",
+  material: "",
+  imageUrl: "",
+  images: "",
+  isOnSale: false,
+  featured: false,
+  soldOut: false,
+};
+
+const parseList = (value: string) => value.split(/[,;|]/).map((part) => part.trim()).filter(Boolean);
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Tente novamente.";
+
+function configError(): string | null {
   const url = storeConfig.supabaseUrl || import.meta.env["VITE_SUPABASE_URL"];
   const key = storeConfig.supabaseAnonKey || import.meta.env["VITE_SUPABASE_ANON_KEY"] || import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
-  return url && key ? null : "O painel precisa de VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY configurados no ambiente.";
-}
-
-function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function toRow(f: Form) {
-  return {
-    store_slug: STORE_SLUG,
-    name: f.name.trim(), description: f.description, price: parseBRL(f.price),
-    sale_price: f.sale_price.trim() ? parseBRL(f.sale_price) : null,
-    is_on_sale: f.is_on_sale, sold_out: f.sold_out, category: f.category,
-    sizes: list(f.sizes), material: f.material, image_url: f.image_url.trim(), images: list(f.images),
-    badge: f.badge || null, featured: f.featured, active: f.active,
-  };
-}
-
-async function safeSignOut() {
-  try {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
-  } catch (error) {
-    toast.error(`Não foi possível encerrar a sessão: ${errorText(error, "tente novamente")}`);
-  }
+  return url && key ? null : "Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para acessar o painel.";
 }
 
 export default function AdminPanel() {
@@ -70,11 +69,11 @@ export default function AdminPanel() {
     let active = true;
     let unsubscribe = () => {};
 
-    const initializeAuth = async () => {
-      const configIssue = supabaseConfigIssue();
-      if (configIssue) {
+    const initialize = async () => {
+      const missingConfig = configError();
+      if (missingConfig) {
         if (active) {
-          setSetupError(configIssue);
+          setSetupError(missingConfig);
           setReady(true);
         }
         return;
@@ -85,10 +84,7 @@ export default function AdminPanel() {
         const { data, error } = await auth.getSession();
         if (error) throw error;
         const listener = auth.onAuthStateChange((_event, nextSession) => {
-          if (active) {
-            setSession(nextSession);
-            setSetupError(null);
-          }
+          if (active) setSession(nextSession);
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
         if (active) {
@@ -97,93 +93,100 @@ export default function AdminPanel() {
         }
       } catch (error) {
         if (active) {
-          const message = errorText(error, "Não foi possível iniciar a autenticação Supabase.");
+          const message = `Não foi possível iniciar a sessão: ${errorMessage(error)}`;
           setSetupError(message);
           setReady(true);
-          toast.error(`Falha ao carregar o painel: ${message}`);
+          toast.error(message);
         }
       }
     };
 
-    void initializeAuth();
+    void initialize();
     return () => {
       active = false;
       unsubscribe();
     };
   }, []);
 
-  if (!ready) return <div className="p-10 text-center text-muted-foreground">Carregando…</div>;
-  if (setupError) return <AdminError message={setupError} />;
+  if (!ready) return <div className="p-10 text-center text-muted-foreground">Carregando painel…</div>;
+  if (setupError) return <PanelMessage message={setupError} />;
   if (!session) return <Login />;
   return <Dashboard email={session.user.email ?? ""} />;
 }
 
-function AdminError({ message }: { message: string }) {
+function PanelMessage({ message }: { message: string }) {
   return (
-    <div className="mx-auto max-w-lg px-6 py-24 text-center">
-      <h1 className="font-display text-3xl">Painel indisponível</h1>
-      <p className="mt-3 text-sm text-muted-foreground">{message}</p>
-      <div className="mt-6 flex justify-center gap-3">
-        <Button variant="outline" onClick={() => window.location.reload()}>Tentar novamente</Button>
-        <Button variant="ghost" asChild><Link to="/">Voltar à loja</Link></Button>
-      </div>
-    </div>
+    <main className="grid min-h-screen place-items-center px-4 py-12">
+      <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 text-center shadow-soft">
+        <h1 className="font-display text-2xl">Painel indisponível</h1>
+        <p className="mt-3 text-sm text-muted-foreground">{message}</p>
+        <Button className="mt-6 rounded-full" variant="outline" onClick={() => window.location.reload()}>Tentar novamente</Button>
+      </section>
+    </main>
   );
 }
 
 function Login() {
-  const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const configIssue = supabaseConfigIssue();
-    if (configIssue) {
-      toast.error(configIssue);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const missingConfig = configError();
+    if (missingConfig) {
+      toast.error(missingConfig);
       return;
     }
+
     setBusy(true);
     try {
-      const res = mode === "in"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-      if (res.error) toast.error(`Não foi possível autenticar: ${res.error.message}`);
-      else if (mode === "up" && !res.data.session) toast.success("Conta criada! Confirme pelo link enviado ao seu e-mail.");
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      toast.success("Acesso autorizado.");
     } catch (error) {
-      toast.error(`Não foi possível conectar ao Supabase: ${errorText(error, "verifique a URL e a chave pública")}`);
+      toast.error(`Não foi possível entrar: ${errorMessage(error)}`);
     } finally {
       setBusy(false);
     }
   };
+
   return (
-    <div className="mx-auto max-w-sm px-6 py-24">
-      <img src={storeLogo} alt={STORE_CONFIG.name || "Loja"} className="mx-auto h-20 w-20 object-contain" />
-      <h1 className="mt-4 text-center font-display text-3xl">Painel da Loja</h1>
-      <form onSubmit={submit} className="mt-8 space-y-4">
-        <div><Label htmlFor="email">E-mail</Label><Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div><Label htmlFor="password">Senha</Label><Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        <Button className="w-full" disabled={busy}>{mode === "in" ? "Entrar" : "Criar conta"}</Button>
-      </form>
-      <button className="mt-4 w-full text-center text-xs text-muted-foreground hover:text-primary" onClick={() => setMode(mode === "in" ? "up" : "in")}>
-        {mode === "in" ? "Primeiro acesso? Criar conta" : "Já tenho conta"}
-      </button>
-    </div>
+    <main className="grid min-h-screen place-items-center px-4 py-12">
+      <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-soft">
+        <p className="text-center text-sm text-muted-foreground">Painel da Loja</p>
+        <h1 className="mt-2 text-center font-display text-3xl">{storeConfig.name || "Loja"}</h1>
+        <form onSubmit={submit} className="mt-8 space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="admin-email">E-mail</Label>
+            <Input id="admin-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="admin-password">Senha</Label>
+            <Input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+          </div>
+          <Button type="submit" disabled={busy} className="w-full rounded-full bg-primary text-primary-foreground">
+            {busy ? "Autenticando…" : "Acessar Painel"}
+          </Button>
+        </form>
+        <Link to="/" className="mt-6 block text-center text-sm text-muted-foreground transition-colors hover:text-foreground">← Voltar para a vitrine</Link>
+      </section>
+    </main>
   );
 }
 
 function Dashboard({ email }: { email: string }) {
-  const qc = useQueryClient();
+  const queryClient = useQueryClient();
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  const productImageInputRef = useRef<HTMLInputElement>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [form, setForm] = useState<Form>(EMPTY);
-  const [bulk, setBulk] = useState("");
-  const [announcement, setAnnouncement] = useState("");
-  const [coupons, setCoupons] = useState("");
-  const [banners, setBanners] = useState<HeroBanner[]>([]);
-  const [bannerUrl, setBannerUrl] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [banner, setBanner] = useState<HeroBanner | null>(null);
+  const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingProductImage, setUploadingProductImage] = useState(false);
 
-  const load = useCallback(async () => {
+  const loadData = useCallback(async () => {
     try {
       const [productsResult, bannersResult] = await Promise.all([
         supabase.from("products").select("*").eq("store_slug", STORE_SLUG).order("created_at", { ascending: false }),
@@ -191,231 +194,281 @@ function Dashboard({ email }: { email: string }) {
       ]);
       if (productsResult.error) throw productsResult.error;
       if (bannersResult.error) throw bannersResult.error;
-      setProducts((productsResult.data ?? []).map((r) => ({ ...r, price: Number(r.price), sale_price: r.sale_price == null ? null : Number(r.sale_price) })) as Product[]);
-      setBanners(bannersResult.data ?? []);
-      await qc.invalidateQueries({ queryKey: ["products", STORE_SLUG] });
-    } catch (error) {
-      toast.error(`Não foi possível carregar produtos e banners: ${errorText(error, "verifique as tabelas e as políticas RLS")}`);
-      setProducts([]);
-      setBanners([]);
-    }
-  }, [qc]);
-  useEffect(() => {
-    void load();
-    const loadSettings = async () => {
-      try {
-        const { data, error } = await supabase.from("store_settings").select("*").eq("store_slug", STORE_SLUG).maybeSingle();
-        if (error) throw error;
-        setAnnouncement(data?.announcement ?? "");
-        const c = Array.isArray(data?.coupons) ? (data.coupons as { code: string; percent: number }[]) : [];
-        setCoupons(c.map((x) => `${x.code}:${x.percent}`).join(", "));
-      } catch (error) {
-        toast.error(`Não foi possível carregar as configurações: ${errorText(error, "verifique a tabela store_settings")}`);
-      }
-    };
-    void loadSettings();
-  }, [load]);
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
+      setProducts((productsResult.data ?? []).map((product) => ({
+        ...product,
+        price: Number(product.price),
+        sale_price: product.sale_price == null ? null : Number(product.sale_price),
+      })) as Product[]);
+      setBanner((bannersResult.data ?? []).find((item) => item.active) ?? null);
+    } catch (error) {
+      toast.error(`Não foi possível carregar o catálogo: ${errorMessage(error)}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const invalidateCatalog = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["products", STORE_SLUG] }),
+      queryClient.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] }),
+    ]);
+  };
+
+  const saveProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
     try {
-      const row = toRow(form);
-      const { error } = form.id
+      const row = {
+        store_slug: STORE_SLUG,
+        name: form.name.trim(),
+        category: form.category,
+        price: parseBRL(form.price),
+        sale_price: form.isOnSale && form.salePrice.trim() ? parseBRL(form.salePrice) : null,
+        is_on_sale: form.isOnSale,
+        sold_out: form.soldOut,
+        sizes: parseList(form.sizes),
+        description: form.description.trim(),
+        material: form.material.trim(),
+        image_url: form.imageUrl.trim(),
+        images: parseList(form.images),
+        featured: form.featured,
+        active: true,
+        badge: null,
+      };
+      const result = form.id
         ? await supabase.from("products").update(row).eq("id", form.id).eq("store_slug", STORE_SLUG)
         : await supabase.from("products").insert(row);
-      if (error) throw error;
-      toast.success("Produto salvo");
-      setForm(EMPTY);
-      await load();
-    } catch (error) {
-      toast.error(`Não foi possível salvar o produto: ${errorText(error, "verifique a tabela products e as políticas RLS")}`);
-    }
-  };
+      if (result.error) throw result.error;
 
-  const del = async (id: string) => {
-    if (!confirm("Excluir este produto?")) return;
-    try {
-      const { error } = await supabase.from("products").delete().eq("id", id).eq("store_slug", STORE_SLUG);
-      if (error) throw error;
-      await load();
+      toast.success(form.id ? "Produto atualizado." : "Produto cadastrado.");
+      setForm(EMPTY_FORM);
+      await loadData();
+      await invalidateCatalog();
     } catch (error) {
-      toast.error(`Não foi possível excluir o produto: ${errorText(error, "tente novamente")}`);
-    }
-  };
-
-  const importBulk = async () => {
-    const rows = bulk.split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
-      const [name = "", price = "0", category = "polo", sizes = "", image_url = "", material = "", description = ""] = line.split(";").map((x) => x.trim());
-      return toRow({ ...EMPTY, name, price, category, sizes: sizes.replace(/\s+/g, ","), image_url, material, description });
-    }).filter((r) => r.name);
-    if (!rows.length) {
-      toast.error("Nenhuma linha válida");
-      return;
-    }
-    try {
-      const { error } = await supabase.from("products").insert(rows);
-      if (error) throw error;
-      toast.success(`${rows.length} produtos importados`);
-      setBulk("");
-      await load();
-    } catch (error) {
-      toast.error(`Não foi possível importar os produtos: ${errorText(error, "verifique os dados e as políticas RLS")}`);
-    }
-  };
-
-  const saveSettings = async () => {
-    try {
-      const parsed = list(coupons).map((c) => { const [code = "", pct = "0"] = c.split(":"); return { code: code.trim().toUpperCase(), percent: Number(pct) || 0 }; }).filter((c) => c.code);
-      const { error } = await supabase.from("store_settings").upsert({ store_slug: STORE_SLUG, announcement: announcement || null, coupons: parsed });
-      if (error) throw error;
-      toast.success("Configurações salvas");
-      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
-    } catch (error) {
-      toast.error(`Não foi possível salvar as configurações: ${errorText(error, "verifique a tabela store_settings e as políticas RLS")}`);
-    }
-  };
-
-  const handleUpload = async (file: File | undefined, kind: "products" | "banners") => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const url = await uploadStoreAsset(file, kind);
-      if (kind === "products") set("image_url", url);
-      else setBannerUrl(url);
-      toast.success("Imagem enviada");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a imagem");
+      toast.error(`Não foi possível salvar o produto: ${errorMessage(error)}`);
     } finally {
-      setUploading(false);
+      setSaving(false);
     }
   };
 
-  const saveBanner = async () => {
-    if (!bannerUrl.trim()) {
-      toast.error("Informe uma URL ou envie uma imagem");
-      return;
-    }
+  const editProduct = (product: Product) => {
+    setForm({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      price: String(product.price).replace(".", ","),
+      salePrice: product.sale_price == null ? "" : String(product.sale_price).replace(".", ","),
+      sizes: product.sizes.join(", "),
+      description: product.description,
+      material: product.material,
+      imageUrl: product.image_url,
+      images: product.images.join(", "),
+      isOnSale: product.is_on_sale ?? false,
+      featured: product.featured,
+      soldOut: product.sold_out ?? false,
+    });
+    document.getElementById("product-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const deleteProduct = async (product: Product) => {
+    if (!window.confirm(`Excluir “${product.name}”?`)) return;
     try {
-      const { error } = await supabase.from("hero_banners").insert({
-        store_slug: STORE_SLUG,
-        image_url: bannerUrl.trim(),
-        position: banners.length,
-        active: true,
-      });
+      const { error } = await supabase.from("products").delete().eq("id", product.id).eq("store_slug", STORE_SLUG);
       if (error) throw error;
-      setBannerUrl("");
-      toast.success("Banner salvo");
-      await load();
-      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
+      toast.success("Produto excluído.");
+      await loadData();
+      await invalidateCatalog();
     } catch (error) {
-      toast.error(`Não foi possível salvar o banner: ${errorText(error, "verifique a tabela hero_banners e as políticas RLS")}`);
+      toast.error(`Não foi possível excluir o produto: ${errorMessage(error)}`);
     }
   };
 
-  const deleteBanner = async (id: string) => {
+  const changeHeroBanner = async (file?: File) => {
+    if (!file) return;
+    setUploadingBanner(true);
     try {
-      const { error } = await supabase.from("hero_banners").delete().eq("id", id).eq("store_slug", STORE_SLUG);
-      if (error) throw error;
-      toast.success("Banner removido");
-      await load();
-      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
+      const imageUrl = await uploadStoreAsset(file, "banners");
+      if (banner) {
+        const { error } = await supabase.from("hero_banners").update({ image_url: imageUrl, active: true })
+          .eq("id", banner.id).eq("store_slug", STORE_SLUG);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("hero_banners").insert({
+          store_slug: STORE_SLUG,
+          image_url: imageUrl,
+          active: true,
+          position: 0,
+        });
+        if (error) throw error;
+      }
+      toast.success("Banner principal atualizado.");
+      await loadData();
+      await invalidateCatalog();
     } catch (error) {
-      toast.error(`Não foi possível remover o banner: ${errorText(error, "tente novamente")}`);
+      toast.error(`Não foi possível atualizar o banner: ${errorMessage(error)}`);
+    } finally {
+      setUploadingBanner(false);
+      if (bannerInputRef.current) bannerInputRef.current.value = "";
     }
   };
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const uploadProductImage = async (file?: File) => {
+    if (!file) return;
+    setUploadingProductImage(true);
+    try {
+      const imageUrl = await uploadStoreAsset(file, "products");
+      setForm((current) => ({ ...current, imageUrl }));
+      toast.success("Foto do produto enviada.");
+    } catch (error) {
+      toast.error(`Não foi possível enviar a foto: ${errorMessage(error)}`);
+    } finally {
+      setUploadingProductImage(false);
+      if (productImageInputRef.current) productImageInputRef.current.value = "";
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      toast.success("Sessão encerrada.");
+    } catch (error) {
+      toast.error(`Não foi possível sair: ${errorMessage(error)}`);
+    }
+  };
+
+  const setField = <Key extends keyof ProductForm>(key: Key, value: ProductForm[Key]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div><h1 className="font-display text-3xl">Painel {STORE_CONFIG.name || "da loja"}</h1><p className="text-xs text-muted-foreground">{email}</p></div>
-        <div className="flex gap-2"><Button variant="outline" asChild><Link to="/">Ver loja</Link></Button><Button variant="ghost" onClick={() => void safeSignOut()}>Sair</Button></div>
-      </div>
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+          <div className="flex items-center gap-3 text-sm">
+            <Link to="/" className="text-muted-foreground transition-colors hover:text-foreground">← Ver site</Link>
+            <span aria-hidden="true" className="text-border">|</span>
+            <h1 className="font-medium">Admin — {storeConfig.name || "Loja"}</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-muted-foreground sm:inline">{email}</span>
+            <Button variant="outline" className="rounded-full" onClick={() => void signOut()}>
+              <LogOut className="size-4" /> Sair
+            </Button>
+          </div>
+        </div>
+      </header>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_1.2fr]">
-        <form onSubmit={save} className="space-y-4 rounded-md border border-border bg-card p-6">
-          <h2 className="font-display text-2xl">{form.id ? "Editar produto" : "Novo produto"}</h2>
-          <div><Label>Nome</Label><Input required value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Preço (R$)</Label><Input required placeholder="65,00" value={form.price} onChange={(e) => set("price", e.target.value)} /></div>
-            <div><Label>Categoria</Label>
-              <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.category} onChange={(e) => set("category", e.target.value)}>
-                {CATEGORIES.filter((c) => c.id !== "todos").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Preço promocional</Label><Input placeholder="Opcional" value={form.sale_price} onChange={(e) => set("sale_price", e.target.value)} /></div>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm"><Switch checked={form.is_on_sale} onCheckedChange={(v) => set("is_on_sale", v)} />Em promoção</label>
-          </div>
-          <div><Label>Tamanhos (separados por vírgula)</Label><Input value={form.sizes} onChange={(e) => set("sizes", e.target.value)} /></div>
-          <div><Label>Material</Label><Input value={form.material} onChange={(e) => set("material", e.target.value)} /></div>
-          <div><Label>Descrição</Label><Textarea value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
-          <div><Label>Foto principal (URL)</Label><Input value={form.image_url} onChange={(e) => set("image_url", e.target.value)} /></div>
-          <div><Label>Ou enviar foto principal</Label><Input type="file" accept="image/*" disabled={uploading} onChange={(e) => handleUpload(e.target.files?.[0], "products")} /></div>
-          <div><Label>Outras fotos (URLs separadas por vírgula)</Label><Input value={form.images} onChange={(e) => set("images", e.target.value)} /></div>
-          <div><Label>Selo</Label>
-            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.badge ?? ""} onChange={(e) => set("badge", e.target.value || null)}>
-              <option value="">Nenhum</option><option>Mais Vendido</option><option>Novo</option>
-            </select>
-          </div>
-          <div className="flex gap-6">
-            <label className="flex items-center gap-2 text-sm"><Switch checked={form.featured} onCheckedChange={(v) => set("featured", v)} />Destaque</label>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={form.active} onCheckedChange={(v) => set("active", v)} />Ativo</label>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={form.sold_out} onCheckedChange={(v) => set("sold_out", v)} />Esgotado</label>
-          </div>
-          <div className="flex gap-2"><Button type="submit">Salvar</Button>{form.id && <Button type="button" variant="ghost" onClick={() => setForm(EMPTY)}>Cancelar</Button>}</div>
-        </form>
-
-        <div className="space-y-3">
-          <h2 className="font-display text-2xl">Produtos ({products.length})</h2>
-          {products.length === 0 && <p className="text-sm text-muted-foreground">Nenhum produto cadastrado — a vitrine mostra as peças de demonstração até você cadastrar o primeiro.</p>}
-          {products.map((p) => (
-            <div key={p.id} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border p-3">
-              {p.image_url ? <img src={p.image_url} alt="" className="h-14 w-12 rounded-sm object-cover" /> : <div className="h-14 w-12 bg-muted" />}
-              <div className="min-w-0"><p className="truncate font-medium">{p.name}{!p.active && <span className="ml-2 text-xs text-muted-foreground">(inativo)</span>}</p><p className="text-xs text-primary">{formatBRL(p.price)}</p></div>
-              <div className="flex gap-1">
-                <Button size="sm" variant="outline" onClick={() => setForm({ ...p, price: String(p.price).replace(".", ","), sale_price: p.sale_price == null ? "" : String(p.sale_price).replace(".", ","), is_on_sale: p.is_on_sale ?? false, sold_out: p.sold_out ?? false, sizes: p.sizes.join(", "), images: p.images.join(", ") })}>Editar</Button>
-                <Button size="sm" variant="ghost" onClick={() => del(p.id)}>Excluir</Button>
+      <main className="mx-auto mt-8 max-w-5xl space-y-8 px-4 pb-16">
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex gap-3">
+              <ImageIcon className="mt-1 size-5 text-primary" />
+              <div>
+                <h2 className="text-lg font-semibold">Banner Principal (Hero)</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Proporção recomendada: 1600x900px.</p>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
+            <input ref={bannerInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => void changeHeroBanner(event.target.files?.[0])} />
+            <Button className="rounded-full bg-primary text-primary-foreground" disabled={uploadingBanner} onClick={() => bannerInputRef.current?.click()}>
+              <Upload className="size-4" /> {uploadingBanner ? "Enviando…" : "Trocar Banner"}
+            </Button>
+          </div>
+          {banner?.image_url && <img src={banner.image_url} alt="Banner principal da loja" className="mt-6 aspect-video w-full rounded-xl border border-border object-cover" />}
+        </section>
 
-      <div className="mt-12 grid gap-10 lg:grid-cols-2">
-        <div className="space-y-3 rounded-md border border-border bg-card p-6">
-          <h2 className="font-display text-2xl">Importação em lote</h2>
-          <p className="text-xs text-muted-foreground">Uma peça por linha: <code>Nome; Preço; categoria; Tamanhos; URL da foto; Material; Descrição</code>. Ex.: <code>Polo Branca; 65,00; polo; P M G GG; https://…</code>. Categorias: polo, alfaiataria, basicas, sociais, calcas.</p>
-          <Textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} />
-          <Button onClick={importBulk}>Importar</Button>
-        </div>
-        <div className="space-y-3 rounded-md border border-border bg-card p-6">
-          <h2 className="font-display text-2xl">Configurações da loja</h2>
-          <div><Label>Barra de anúncio (vazio = texto padrão)</Label><Input value={announcement} onChange={(e) => setAnnouncement(e.target.value)} /></div>
-          <div><Label>Cupons (CODIGO:percentual, separados por vírgula)</Label><Input placeholder="TRAJE10:10" value={coupons} onChange={(e) => setCoupons(e.target.value)} /></div>
-          <Button onClick={saveSettings}>Salvar configurações</Button>
-        </div>
-      </div>
-
-      <section className="mt-12 space-y-4 rounded-md border border-border bg-card p-6">
-        <h2 className="font-display text-2xl">Banners principais</h2>
-        <div className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
-          <div><Label>URL da imagem</Label><Input value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} placeholder="https://..." /></div>
-          <div><Label>Enviar imagem</Label><Input type="file" accept="image/*" disabled={uploading} onChange={(e) => handleUpload(e.target.files?.[0], "banners")} /></div>
-          <Button className="self-end" disabled={uploading} onClick={saveBanner}>Adicionar banner</Button>
-        </div>
-        <p className="text-xs text-muted-foreground">Os banners ativos são exibidos em ordem; sem banners cadastrados, a loja usa /hero.jpg.</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {banners.map((banner) => (
-            <div key={banner.id} className="overflow-hidden rounded-sm border border-border">
-              <img src={banner.image_url} alt="Banner da loja" className="aspect-16/7 w-full object-cover" />
-              <div className="flex items-center justify-between p-2"><span className="text-xs text-muted-foreground">Posição {banner.position + 1}</span><Button size="sm" variant="ghost" onClick={() => deleteBanner(banner.id)}>Remover</Button></div>
+        <section id="product-form" className="scroll-mt-6 rounded-2xl border border-border bg-card p-6">
+          <div className="mb-6 flex items-center gap-3">
+            <Package className="size-5 text-primary" />
+            <h2 className="text-lg font-semibold">{form.id ? "Editar Produto" : "Novo Produto"}</h2>
+          </div>
+          <form onSubmit={saveProduct} className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="product-name">Nome do Produto *</Label>
+              <Input id="product-name" required value={form.name} onChange={(event) => setField("name", event.target.value)} />
             </div>
-          ))}
-        </div>
-      </section>
+            <div className="space-y-2">
+              <Label htmlFor="product-category">Categoria</Label>
+              <select id="product-category" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.category} onChange={(event) => setField("category", event.target.value)}>
+                {CATEGORIES.filter((category) => category.id !== "todos").map((category) => <option key={category.id} value={category.id}>{category.id}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="product-price">Preço (R$) *</Label>
+              <Input id="product-price" required inputMode="decimal" placeholder="89,90" value={form.price} onChange={(event) => setField("price", event.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="product-sizes">Tamanhos / Variações</Label>
+              <Input id="product-sizes" placeholder="P, M, G, GG" value={form.sizes} onChange={(event) => setField("sizes", event.target.value)} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="product-description">Descrição / Material</Label>
+              <Textarea id="product-description" rows={4} value={form.description} onChange={(event) => setField("description", event.target.value)} />
+              <Input aria-label="Material" placeholder="Material (ex.: algodão)" value={form.material} onChange={(event) => setField("material", event.target.value)} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="product-image-url">Foto do Produto</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="product-image-url" type="url" placeholder="Cole a URL da imagem" value={form.imageUrl} onChange={(event) => setField("imageUrl", event.target.value)} />
+                <input ref={productImageInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => void uploadProductImage(event.target.files?.[0])} />
+                <Button type="button" variant="outline" className="rounded-full" disabled={uploadingProductImage} onClick={() => productImageInputRef.current?.click()}>
+                  <Upload className="size-4" /> {uploadingProductImage ? "Enviando…" : "Enviar foto"}
+                </Button>
+              </div>
+              {form.imageUrl && <img src={form.imageUrl} alt="Prévia do produto" className="mt-2 size-20 rounded-lg border border-border object-cover" />}
+            </div>
+            <div className="space-y-4 sm:col-span-2">
+              <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.isOnSale} onCheckedChange={(checked) => setField("isOnSale", checked === true)} />Em promoção</label>
+              {form.isOnSale && (
+                <div className="max-w-xs space-y-2">
+                  <Label htmlFor="product-sale-price">Preço promo (R$)</Label>
+                  <Input id="product-sale-price" inputMode="decimal" placeholder="69,90" value={form.salePrice} onChange={(event) => setField("salePrice", event.target.value)} />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-x-6 gap-y-3">
+                <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.featured} onCheckedChange={(checked) => setField("featured", checked === true)} />Destaque</label>
+                <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.soldOut} onCheckedChange={(checked) => setField("soldOut", checked === true)} />Indisponível / Esgotado</label>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3 sm:col-span-2">
+              <Button type="submit" className="rounded-full bg-primary text-primary-foreground" disabled={saving}>
+                {saving ? "Salvando…" : form.id ? "Salvar Alterações" : "Cadastrar Produto"}
+              </Button>
+              {form.id && <Button type="button" variant="outline" className="rounded-full" onClick={() => setForm(EMPTY_FORM)}>Cancelar</Button>}
+            </div>
+          </form>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <h2 className="text-lg font-semibold">Produtos Cadastrados ({products.length})</h2>
+          {products.length === 0 ? (
+            <p className="mt-5 text-sm text-muted-foreground">Nenhum produto cadastrado ainda.</p>
+          ) : (
+            <ul className="mt-5 divide-y divide-border">
+              {products.map((product) => (
+                <li key={product.id} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
+                  {product.image_url ? <img src={product.image_url} alt="" className="size-12 rounded-lg object-cover" /> : <div className="grid size-12 place-items-center rounded-lg bg-muted text-muted-foreground"><Package className="size-5" /></div>}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{product.name}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {formatBRL(product.is_on_sale && product.sale_price != null ? product.sale_price : product.price)}
+                      <span className="mx-2">·</span>{product.category}
+                      {product.sold_out && <span className="ml-2 text-destructive">Esgotado</span>}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="icon" className="rounded-full" aria-label={`Editar ${product.name}`} onClick={() => editProduct(product)}><Pencil className="size-4" /></Button>
+                    <Button type="button" variant="outline" size="icon" className="rounded-full text-destructive hover:text-destructive" aria-label={`Excluir ${product.name}`} onClick={() => void deleteProduct(product)}><Trash2 className="size-4" /></Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

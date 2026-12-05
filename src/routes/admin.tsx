@@ -18,7 +18,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
 
+const storeConfig = STORE_CONFIG as Record<string, any>;
+
 export const Route = createFileRoute("/admin")({
+  head: () => ({
+    meta: [
+      { title: `Admin — ${storeConfig["name"] || "Loja"}` },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: AdminPage,
 });
 
@@ -30,32 +38,31 @@ interface AdminProduct {
   price: number;
   sale_price: number | null;
   is_on_sale: boolean;
+  material?: string;
   description: string;
-  image_url?: string;
-  image?: string;
+  image_url: string;
+  images?: string[];
   sizes: string[];
   sold_out: boolean;
   featured: boolean;
+  active?: boolean;
 }
 
 interface AdminBanner {
   id: string;
   store_slug: string;
-  image_url?: string;
-  image?: string;
+  image_url: string;
   active: boolean;
 }
 
-const cfg = STORE_CONFIG as Record<string, any>;
-
 const SUPABASE_URL = (
   import.meta.env["VITE_SUPABASE_URL"] ||
-  cfg["supabaseUrl"] ||
+  storeConfig["supabaseUrl"] ||
   ""
 ).replace(/\/+$/, "");
 
 const SUPABASE_ANON_KEY =
-  import.meta.env["VITE_SUPABASE_ANON_KEY"] || cfg["supabaseAnonKey"] || "";
+  import.meta.env["VITE_SUPABASE_ANON_KEY"] || storeConfig["supabaseAnonKey"] || "";
 
 const STORE_SLUG = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
 const STORAGE_BUCKET = "store-assets";
@@ -63,8 +70,8 @@ const STORAGE_BUCKET = "store-assets";
 const CATEGORY_OPTIONS = [
   { value: "polo", label: "Camisas Gola Polo" },
   { value: "alfaiataria", label: "Alfaiataria & Blazers" },
-  { value: "basicas", label: "Básicas Premium" },
-  { value: "sociais", label: "Camisas Sociais" },
+  { value: "basicas", label: "Camisetas Básicas" },
+  { value: "sociais", label: "Camisas Sociais & Xadrez" },
   { value: "calcas", label: "Calças & Bermudas" },
 ];
 
@@ -86,6 +93,7 @@ function AdminPage() {
   const [price, setPrice] = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [isOnSale, setIsOnSale] = useState(false);
+  const [material, setMaterial] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [sizesText, setSizesText] = useState("P, M, G, GG");
@@ -149,7 +157,7 @@ function AdminPage() {
 
       const [prodRes, bannerRes] = await Promise.all([
         fetch(
-          `${SUPABASE_URL}/rest/v1/products?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*&order=created_at.asc`,
+          `${SUPABASE_URL}/rest/v1/products?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*&order=created_at.desc`,
           { headers },
         ),
         fetch(
@@ -171,13 +179,13 @@ function AdminPage() {
 
       if (bannerRes.ok) {
         const bRows: AdminBanner[] = await bannerRes.json();
-        const list = Array.isArray(bRows) ? bRows : [];
-        setBanner(list.find((b) => b.active !== false) ?? list[0] ?? null);
+        setBanner((Array.isArray(bRows) && bRows.length > 0 ? bRows[0] : null) ?? null);
       }
     } finally {
       setLoadingData(false);
     }
   }
+
 
   async function uploadImageToStorage(file: File, folder: string): Promise<string | null> {
     if (!token) return null;
@@ -256,9 +264,10 @@ function AdminPage() {
     setPrice(String(item.price ?? ""));
     setSalePrice(item.sale_price ? String(item.sale_price) : "");
     setIsOnSale(Boolean(item.is_on_sale));
+    setMaterial(item.material || "");
     setDescription(item.description || "");
-    setImageUrl(item.image_url || item.image || "");
-    setSizesText(Array.isArray(item.sizes) ? item.sizes.join(", ") : "P, M, G, GG");
+    setImageUrl(item.image_url || (Array.isArray(item.images) ? item.images[0] || "" : ""));
+    setSizesText(Array.isArray(item.sizes) ? item.sizes.join(", ") : "");
     setSoldOut(Boolean(item.sold_out));
     setFeatured(Boolean(item.featured));
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -271,6 +280,7 @@ function AdminPage() {
     setPrice("");
     setSalePrice("");
     setIsOnSale(false);
+    setMaterial("");
     setDescription("");
     setImageUrl("");
     setSizesText("P, M, G, GG");
@@ -282,7 +292,7 @@ function AdminPage() {
     e.preventDefault();
     if (!token) return;
     if (!name.trim() || !price) {
-      toast.error("Preencha o nome e o valor do produto.");
+      toast.error("Preencha o nome e o preço do produto.");
       return;
     }
 
@@ -292,6 +302,7 @@ function AdminPage() {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    const cleanImg = imageUrl.trim();
 
     const payload = {
       store_slug: STORE_SLUG,
@@ -300,11 +311,14 @@ function AdminPage() {
       price: numericPrice,
       sale_price: isOnSale ? numericSale : null,
       is_on_sale: isOnSale && Boolean(numericSale),
+      material: material.trim(),
       description: description.trim(),
-      image_url: imageUrl.trim(),
+      image_url: cleanImg,
+      images: cleanImg ? [cleanImg] : [],
       sizes: parsedSizes,
       sold_out: soldOut,
       featured,
+      active: true,
     };
 
     const headers = {
@@ -359,7 +373,7 @@ function AdminPage() {
             Painel da Loja
           </p>
           <h1 className="mt-1 font-display text-2xl font-semibold text-foreground">
-            {cfg["name"]}
+            {storeConfig["name"] || "Loja"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Entre com o e-mail e senha cadastrados no Vitrine Studio.
@@ -405,8 +419,6 @@ function AdminPage() {
     );
   }
 
-  const currentBannerSrc = banner?.image_url || banner?.image;
-
   return (
     <div className="min-h-screen bg-background pb-16">
       <header className="border-b border-border bg-card">
@@ -421,7 +433,7 @@ function AdminPage() {
             </a>
             <span className="text-border">|</span>
             <h1 className="font-display text-lg font-semibold text-foreground">
-              Admin — {cfg["name"]}
+              Admin — {storeConfig["name"] || "Loja"}
             </h1>
           </div>
           <Button variant="outline" size="sm" onClick={handleLogout} className="rounded-full">
@@ -441,7 +453,7 @@ function AdminPage() {
                 Banner Principal (Hero)
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Recomendado: imagem horizontal (1600x900px) em alta resolução.
+                Recomendado: imagem horizontal (1600x900px) de alta resolução.
               </p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
@@ -460,10 +472,10 @@ function AdminPage() {
             </label>
           </div>
 
-          {currentBannerSrc && (
+          {banner?.image_url && (
             <div className="mt-4 overflow-hidden rounded-xl border border-border">
               <img
-                src={currentBannerSrc}
+                src={banner.image_url}
                 alt="Banner atual"
                 className="h-44 w-full object-cover"
               />
@@ -486,7 +498,7 @@ function AdminPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex.: Camisa Polo Piquet Premium"
+                placeholder="Ex.: Polo Piquet Marinho"
                 className="mt-1"
               />
             </div>
@@ -497,7 +509,7 @@ function AdminPage() {
                 id="prod-cat"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
               >
                 {CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -514,7 +526,7 @@ function AdminPage() {
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                placeholder="129,90"
+                placeholder="79,90"
                 className="mt-1"
               />
             </div>
@@ -525,7 +537,18 @@ function AdminPage() {
                 id="prod-sizes"
                 value={sizesText}
                 onChange={(e) => setSizesText(e.target.value)}
-                placeholder="P, M, G, GG"
+                placeholder="P, M, G, GG ou 38, 40, 42, 44"
+                className="mt-1"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <Label htmlFor="prod-material">Material / Tecido</Label>
+              <Input
+                id="prod-material"
+                value={material}
+                onChange={(e) => setMaterial(e.target.value)}
+                placeholder="Ex.: 100% algodão piquet / Linho com viscose"
                 className="mt-1"
               />
             </div>
@@ -537,7 +560,7 @@ function AdminPage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Tecido 100% algodão peruano, modelagem slim..."
+                placeholder="Corte slim, gola estruturada e acabamento premium..."
                 className="mt-1"
               />
             </div>
@@ -552,7 +575,7 @@ function AdminPage() {
                   placeholder="https://..."
                   className="flex-1"
                 />
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-accent">
                   <Upload className="size-4" />
                   Enviar foto
                   <input
@@ -572,7 +595,7 @@ function AdminPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-6 sm:col-span-2">
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm text-foreground">
                 <input
                   type="checkbox"
                   checked={isOnSale}
@@ -591,7 +614,7 @@ function AdminPage() {
                 </div>
               )}
 
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm text-foreground">
                 <input
                   type="checkbox"
                   checked={featured}
@@ -600,7 +623,7 @@ function AdminPage() {
                 Destaque
               </label>
 
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm text-foreground">
                 <input
                   type="checkbox"
                   checked={soldOut}
@@ -638,51 +661,48 @@ function AdminPage() {
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-border">
-              {products.map((item) => {
-                const thumb = item.image_url || item.image;
-                return (
-                  <li key={item.id} className="flex items-center justify-between gap-4 py-3">
-                    <div className="flex items-center gap-3">
-                      {thumb ? (
-                        <img
-                          src={thumb}
-                          alt={item.name}
-                          className="size-12 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <div className="flex size-12 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
-                          Sem foto
-                        </div>
-                      )}
-                      <div>
-                        <p className="font-medium text-foreground">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          R$ {Number(item.price).toFixed(2).replace(".", ",")} • {item.category}
-                          {item.sold_out ? " • Esgotado" : ""}
-                        </p>
+              {products.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="flex items-center gap-3">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.name}
+                        className="size-12 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div className="flex size-12 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
+                        Sem foto
                       </div>
+                    )}
+                    <div>
+                      <p className="font-medium text-foreground">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        R$ {Number(item.price).toFixed(2).replace(".", ",")} • {item.category}
+                        {item.sold_out ? " • Esgotado" : ""}
+                      </p>
                     </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEdit(item)}
-                        aria-label="Editar"
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleDeleteProduct(item.id)}
-                        aria-label="Excluir"
-                      >
-                        <Trash2 className="size-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => startEdit(item)}
+                      aria-label="Editar"
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleDeleteProduct(item.id)}
+                      aria-label="Excluir"
+                    >
+                      <Trash2 className="size-4 text-destructive" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
             </ul>
           )}
         </section>
