@@ -7,7 +7,8 @@ import { SizePicker } from "@/components/ProductCard";
 import { useCart } from "@/lib/cart";
 import { formatBRL } from "@/lib/currency";
 import { productImages, productsQuery } from "@/lib/products";
-import { STORE_CONFIG, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
+import { storeWhatsapp, whatsappLink } from "@/lib/store-config";
 
 export const Route = createFileRoute("/produto/$id")({
   loader: async ({ context, params }) => {

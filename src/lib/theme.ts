@@ -1,8 +1,10 @@
-import { storeConfig } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
 import type { FlexibleStoreTheme } from "@/types/store";
+import type { FlexibleStoreConfig } from "@/types/store";
 
 const DARK_FALLBACK = "#111827";
 const LIGHT_FALLBACK = "#FFFFFF";
+const storeConfig = STORE_CONFIG as FlexibleStoreConfig;
 
 export function normalizeHex(hex?: string, fallback = DARK_FALLBACK): string {
   const value = typeof hex === "string" ? hex.trim() : "";

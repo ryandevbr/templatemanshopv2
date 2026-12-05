@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
 import { formatBRL } from "@/lib/currency";
 import { settingsQuery, type Coupon } from "@/lib/products";
-import { STORE_CONFIG, whatsappLink } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
+import { whatsappLink } from "@/lib/store-config";
 
 export function CartDrawer() {
   const { items, open, setOpen, setQty, remove, subtotal } = useCart();

@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { storeConfig, storeLogo } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
 import type { FlexibleStoreConfig } from "@/types/store";
+import { storeLogo } from "@/lib/store-config";
 import { normalizeHex } from "@/lib/theme";
 
 export default function SplashScreen() {
-  const config = storeConfig as FlexibleStoreConfig;
+  const storeConfig = STORE_CONFIG as FlexibleStoreConfig;
   const { pathname } = useLocation();
   const [phase, setPhase] = useState(0); // 0 start, 1 crest, 2 text, 3 fade, 4 gone
-  const skip = pathname.startsWith("/admin") || config.splashScreen?.enabled === false;
+  const skip = pathname.startsWith("/admin") || storeConfig.splashScreen?.enabled === false;
 
   useEffect(() => {
     if (skip) return;
@@ -22,7 +23,7 @@ export default function SplashScreen() {
   }, [skip]);
 
   if (skip || phase === 4) return null;
-  const bronze = normalizeHex(config.theme?.primaryColor || config.theme?.primary, "#B08D57");
+  const bronze = normalizeHex(storeConfig.theme?.primaryColor || storeConfig.theme?.primary, "#B08D57");
   return (
     <div
       aria-hidden="true"
@@ -45,8 +46,8 @@ export default function SplashScreen() {
         }}
       />
       <div style={{ marginTop: 28, textAlign: "center", opacity: phase >= 2 ? 1 : 0, transform: phase >= 2 ? "translateY(0)" : "translateY(10px)", transition: "all 700ms ease" }}>
-        <div style={{ fontFamily: "Cinzel, serif", color: "#F9FAFB", fontSize: 28, letterSpacing: "0.35em" }}>{config.name || "Loja"}</div>
-        <div style={{ fontFamily: "Montserrat, sans-serif", color: bronze, fontSize: 11, letterSpacing: "0.5em", marginTop: 8 }}>{config.tagline || config.shortDescription || config.splashScreen?.subtitle || ""}</div>
+        <div style={{ fontFamily: "Cinzel, serif", color: "#F9FAFB", fontSize: 28, letterSpacing: "0.35em" }}>{storeConfig.name || "Loja"}</div>
+        <div style={{ fontFamily: "Montserrat, sans-serif", color: bronze, fontSize: 11, letterSpacing: "0.5em", marginTop: 8 }}>{storeConfig.tagline || storeConfig.shortDescription || storeConfig.splashScreen?.subtitle || ""}</div>
       </div>
     </div>
   );

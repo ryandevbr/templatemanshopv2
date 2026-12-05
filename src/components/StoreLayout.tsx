@@ -4,25 +4,26 @@ import { useQuery } from "@tanstack/react-query";
 import { Menu, ShoppingBag, X, MessageCircle, MapPin, Clock, Instagram } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { settingsQuery } from "@/lib/products";
-import { STORE_CONFIG, storeConfig, storeLogo, storeTagline, storeWhatsapp, whatsappLink } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
 import type { FlexibleStoreConfig } from "@/types/store";
+import { storeLogo, storeTagline, storeWhatsapp, whatsappLink } from "@/lib/store-config";
 
-const config = storeConfig as FlexibleStoreConfig;
+const storeConfig = STORE_CONFIG as FlexibleStoreConfig;
 
 function physicalAddress(): string {
-  const physical = config.physicalStore;
+  const physical = storeConfig.physicalStore;
   if (physical && typeof physical === "object") {
-    return physical.address || physical.cityState || config.address || "";
+    return physical.address || physical.cityState || storeConfig.address || "";
   }
-  return config.address || "";
+  return storeConfig.address || "";
 }
 
 function physicalHours(): string {
-  const physical = config.physicalStore;
+  const physical = storeConfig.physicalStore;
   if (physical && typeof physical === "object") {
-    return physical.hours || physical.openingHours || config.openingHours || "";
+    return physical.hours || physical.openingHours || storeConfig.openingHours || "";
   }
-  return config.openingHours || "";
+  return storeConfig.openingHours || "";
 }
 
 const NAV = [
@@ -36,7 +37,7 @@ export function AnnouncementBar() {
   const { data } = useQuery(settingsQuery);
   const address = physicalAddress();
   const hours = physicalHours();
-  const fallbackAnnouncement = [config.defaultAnnouncement, address, hours, storeWhatsapp ? "Peça pelo WhatsApp" : ""].filter(Boolean).join(" • ");
+  const fallbackAnnouncement = [storeConfig.defaultAnnouncement, address, hours, storeWhatsapp ? "Peça pelo WhatsApp" : ""].filter(Boolean).join(" • ");
   return (
     <div className="bg-primary px-4 py-2 text-center text-[11px] font-medium tracking-wide text-primary-foreground sm:text-xs">
       {data?.announcement || fallbackAnnouncement}
@@ -79,14 +80,14 @@ export function StoreHeader() {
 }
 
 export function StoreFooter() {
-  const physicalStore = config.physicalStore;
+  const physicalStore = storeConfig.physicalStore;
   const showPhysicalStore = typeof physicalStore === "object" && physicalStore !== null
     ? physicalStore.active !== false
     : physicalStore !== false;
   const address = physicalAddress();
   const openingHours = physicalHours();
-  const instagramHandle = config.instagramHandle || config.instagram || "";
-  const instagramUrl = config.instagramUrl || (instagramHandle.startsWith("http")
+  const instagramHandle = storeConfig.instagramHandle || storeConfig.instagram || "";
+  const instagramUrl = storeConfig.instagramUrl || (instagramHandle.startsWith("http")
     ? instagramHandle
     : instagramHandle ? `https://instagram.com/${instagramHandle.replace(/^@/, "")}` : "");
   return (

@@ -38,7 +38,7 @@ export const ACTIVE_STORE_SLUG =
   injectedStoreConfig?.storeSlug ||
   DEFAULT_STORE_CONFIG.storeSlug!;
 
-export const storeConfig: FlexibleStoreConfig = {
+const storeConfig: FlexibleStoreConfig = {
   ...DEFAULT_STORE_CONFIG,
   ...injectedStoreConfig,
   storeSlug: ACTIVE_STORE_SLUG,
@@ -56,12 +56,3 @@ export const storeConfig: FlexibleStoreConfig = {
 };
 
 export const STORE_CONFIG: FlexibleStoreConfig = storeConfig;
-
-export const storeWhatsapp = STORE_CONFIG.whatsapp || STORE_CONFIG.whatsappNumber || "";
-export const storeTagline = STORE_CONFIG.tagline || STORE_CONFIG.shortDescription || "";
-export const storeLogo = STORE_CONFIG.logo || STORE_CONFIG.logoUrl || "/logo.png";
-
-export const whatsappLink = (text?: string) => {
-  const phone = storeWhatsapp.replace(/\D/g, "");
-  return phone ? `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ""}` : "#";
-};

@@ -19,7 +19,8 @@ import { AnnouncementBar, StoreHeader, StoreFooter, WhatsAppFloat } from "@/comp
 import { Toaster } from "@/components/ui/sonner";
 import { applyStoreTheme, storeThemeVars } from "@/lib/theme";
 import { useLocation } from "@tanstack/react-router";
-import { STORE_CONFIG, storeTagline } from "@/config/store.config";
+import { STORE_CONFIG } from "@/config/store.config";
+import { storeTagline } from "@/lib/store-config";
 
 function NotFoundComponent() {
   return (
