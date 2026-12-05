@@ -63,8 +63,6 @@ async function safeSignOut() {
 
 export default function AdminPanel() {
   const [session, setSession] = useState<Session | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
 
@@ -114,48 +112,9 @@ export default function AdminPanel() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    if (!session) {
-      setIsAdmin(null);
-      setAccessError(null);
-      return () => { active = false; };
-    }
-
-    setIsAdmin(null);
-    setAccessError(null);
-    const checkAdminRole = async () => {
-      try {
-        const { data, error } = await supabase.from("user_roles").select("role")
-          .eq("user_id", session.user.id).eq("role", "admin").maybeSingle();
-        if (error) throw error;
-        if (active) setIsAdmin(!!data);
-      } catch (error) {
-        if (active) {
-          const message = "Não foi possível verificar as permissões desta conta. Confira a tabela user_roles e as políticas RLS.";
-          setAccessError(message);
-          setIsAdmin(false);
-          toast.error(message);
-          console.error("[admin] role check failed", error);
-        }
-      }
-    };
-    void checkAdminRole();
-    return () => { active = false; };
-  }, [session]);
-
   if (!ready) return <div className="p-10 text-center text-muted-foreground">Carregando…</div>;
   if (setupError) return <AdminError message={setupError} />;
   if (!session) return <Login />;
-  if (isAdmin === null) return <div className="p-10 text-center text-muted-foreground">Verificando acesso…</div>;
-  if (accessError) return <AdminError message={accessError} />;
-  if (!isAdmin) return (
-    <div className="mx-auto max-w-md px-6 py-24 text-center">
-      <h1 className="font-display text-3xl">Acesso restrito</h1>
-      <p className="mt-3 text-muted-foreground">Esta conta não é administradora da loja.</p>
-      <Button className="mt-6" variant="outline" onClick={() => void safeSignOut()}>Sair</Button>
-    </div>
-  );
   return <Dashboard email={session.user.email ?? ""} />;
 }
 
