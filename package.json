@@ -3,17 +3,17 @@
   "private": true,
   "sideEffects": false,
   "type": "module",
-  "scripts": {
-    "dev": "vite dev",
-    "build": "npx @tanstack/router-cli generate && tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "build:dev": "vite build --mode development",
-    "preview": "vite preview",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "test": "vitest run",
-    "test:watch": "vitest"
-  },
+    "scripts": {
+      "dev": "vite dev",
+      "build": "vite build",
+      "typecheck": "tsc --noEmit",
+      "build:dev": "vite build --mode development",
+      "preview": "vite preview",
+      "lint": "eslint .",
+      "format": "prettier --write .",
+      "test": "vitest run",
+      "test:watch": "vitest"
+    },
   "overrides": {
     "rolldown": "1.2.1",
     "shell-quote": ">=1.11.0",
