@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
+import type { FlexibleStoreConfig } from "@/types/store";
 import { storeLogo } from "@/lib/store-config";
 import { CATEGORIES, type Product } from "@/lib/products";
 import { uploadStoreAsset } from "@/integrations/supabase/store-assets";
@@ -27,10 +28,22 @@ type Form = Omit<Product, "id" | "price" | "sale_price" | "is_on_sale" | "sold_o
 type HeroBanner = { id: string; image_url: string; active: boolean; position: number };
 const EMPTY: Form = { name: "", description: "", price: "", sale_price: "", is_on_sale: false, sold_out: false, category: "polo", sizes: "P, M, G, GG", material: "", image_url: "", images: "", badge: null, featured: false, active: true };
 const list = (s: string) => s.split(/[,;|]/).map((x) => x.trim()).filter(Boolean);
+const storeConfig = STORE_CONFIG as FlexibleStoreConfig;
+const STORE_SLUG = (import.meta.env["VITE_STORE_SLUG"] as string | undefined) || ACTIVE_STORE_SLUG;
+
+function supabaseConfigIssue(): string | null {
+  const url = storeConfig.supabaseUrl || import.meta.env["VITE_SUPABASE_URL"];
+  const key = storeConfig.supabaseAnonKey || import.meta.env["VITE_SUPABASE_ANON_KEY"] || import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  return url && key ? null : "O painel precisa de VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY configurados no ambiente.";
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
 
 function toRow(f: Form) {
   return {
-    store_slug: ACTIVE_STORE_SLUG,
+    store_slug: STORE_SLUG,
     name: f.name.trim(), description: f.description, price: parseBRL(f.price),
     sale_price: f.sale_price.trim() ? parseBRL(f.sale_price) : null,
     is_on_sale: f.is_on_sale, sold_out: f.sold_out, category: f.category,
@@ -39,34 +52,124 @@ function toRow(f: Form) {
   };
 }
 
+async function safeSignOut() {
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } catch (error) {
+    toast.error(`Não foi possível encerrar a sessão: ${errorText(error, "tente novamente")}`);
+  }
+}
+
 export default function AdminPanel() {
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    supabase.auth.getSession().then(({ data: d }) => { setSession(d.session); setReady(true); });
-    return () => data.subscription.unsubscribe();
+    let active = true;
+    let unsubscribe = () => {};
+
+    const initializeAuth = async () => {
+      const configIssue = supabaseConfigIssue();
+      if (configIssue) {
+        if (active) {
+          setSetupError(configIssue);
+          setReady(true);
+        }
+        return;
+      }
+
+      try {
+        const auth = supabase.auth;
+        const { data, error } = await auth.getSession();
+        if (error) throw error;
+        const listener = auth.onAuthStateChange((_event, nextSession) => {
+          if (active) {
+            setSession(nextSession);
+            setSetupError(null);
+          }
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+        if (active) {
+          setSession(data.session);
+          setReady(true);
+        }
+      } catch (error) {
+        if (active) {
+          const message = errorText(error, "Não foi possível iniciar a autenticação Supabase.");
+          setSetupError(message);
+          setReady(true);
+          toast.error(`Falha ao carregar o painel: ${message}`);
+        }
+      }
+    };
+
+    void initializeAuth();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    if (!session) { setIsAdmin(null); return; }
-    supabase.from("user_roles").select("role").eq("user_id", session.user.id).eq("role", "admin").maybeSingle()
-      .then(({ data }) => setIsAdmin(!!data));
+    let active = true;
+    if (!session) {
+      setIsAdmin(null);
+      setAccessError(null);
+      return () => { active = false; };
+    }
+
+    setIsAdmin(null);
+    setAccessError(null);
+    const checkAdminRole = async () => {
+      try {
+        const { data, error } = await supabase.from("user_roles").select("role")
+          .eq("user_id", session.user.id).eq("role", "admin").maybeSingle();
+        if (error) throw error;
+        if (active) setIsAdmin(!!data);
+      } catch (error) {
+        if (active) {
+          const message = "Não foi possível verificar as permissões desta conta. Confira a tabela user_roles e as políticas RLS.";
+          setAccessError(message);
+          setIsAdmin(false);
+          toast.error(message);
+          console.error("[admin] role check failed", error);
+        }
+      }
+    };
+    void checkAdminRole();
+    return () => { active = false; };
   }, [session]);
 
   if (!ready) return <div className="p-10 text-center text-muted-foreground">Carregando…</div>;
+  if (setupError) return <AdminError message={setupError} />;
   if (!session) return <Login />;
   if (isAdmin === null) return <div className="p-10 text-center text-muted-foreground">Verificando acesso…</div>;
+  if (accessError) return <AdminError message={accessError} />;
   if (!isAdmin) return (
     <div className="mx-auto max-w-md px-6 py-24 text-center">
       <h1 className="font-display text-3xl">Acesso restrito</h1>
       <p className="mt-3 text-muted-foreground">Esta conta não é administradora da loja.</p>
-      <Button className="mt-6" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+      <Button className="mt-6" variant="outline" onClick={() => void safeSignOut()}>Sair</Button>
     </div>
   );
   return <Dashboard email={session.user.email ?? ""} />;
+}
+
+function AdminError({ message }: { message: string }) {
+  return (
+    <div className="mx-auto max-w-lg px-6 py-24 text-center">
+      <h1 className="font-display text-3xl">Painel indisponível</h1>
+      <p className="mt-3 text-sm text-muted-foreground">{message}</p>
+      <div className="mt-6 flex justify-center gap-3">
+        <Button variant="outline" onClick={() => window.location.reload()}>Tentar novamente</Button>
+        <Button variant="ghost" asChild><Link to="/">Voltar à loja</Link></Button>
+      </div>
+    </div>
+  );
 }
 
 function Login() {
@@ -75,13 +178,24 @@ function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    const res = mode === "in"
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-    setBusy(false);
-    if (res.error) toast.error(res.error.message);
-    else if (mode === "up" && !res.data.session) toast.success("Conta criada! Confirme pelo link enviado ao seu e-mail.");
+    e.preventDefault();
+    const configIssue = supabaseConfigIssue();
+    if (configIssue) {
+      toast.error(configIssue);
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = mode === "in"
+        ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
+      if (res.error) toast.error(`Não foi possível autenticar: ${res.error.message}`);
+      else if (mode === "up" && !res.data.session) toast.success("Conta criada! Confirme pelo link enviado ao seu e-mail.");
+    } catch (error) {
+      toast.error(`Não foi possível conectar ao Supabase: ${errorText(error, "verifique a URL e a chave pública")}`);
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="mx-auto max-w-sm px-6 py-24">
@@ -111,37 +225,63 @@ function Dashboard({ email }: { email: string }) {
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
-    const [{ data }, { data: bannerData }] = await Promise.all([
-      supabase.from("products").select("*").eq("store_slug", ACTIVE_STORE_SLUG).order("created_at", { ascending: false }),
-      supabase.from("hero_banners").select("*").eq("store_slug", ACTIVE_STORE_SLUG).order("position", { ascending: true }),
-    ]);
-    setProducts((data ?? []).map((r) => ({ ...r, price: Number(r.price), sale_price: r.sale_price == null ? null : Number(r.sale_price) })) as Product[]);
-    setBanners(bannerData ?? []);
-    qc.invalidateQueries({ queryKey: ["products"] });
+    try {
+      const [productsResult, bannersResult] = await Promise.all([
+        supabase.from("products").select("*").eq("store_slug", STORE_SLUG).order("created_at", { ascending: false }),
+        supabase.from("hero_banners").select("*").eq("store_slug", STORE_SLUG).order("position", { ascending: true }),
+      ]);
+      if (productsResult.error) throw productsResult.error;
+      if (bannersResult.error) throw bannersResult.error;
+      setProducts((productsResult.data ?? []).map((r) => ({ ...r, price: Number(r.price), sale_price: r.sale_price == null ? null : Number(r.sale_price) })) as Product[]);
+      setBanners(bannersResult.data ?? []);
+      await qc.invalidateQueries({ queryKey: ["products", STORE_SLUG] });
+    } catch (error) {
+      toast.error(`Não foi possível carregar produtos e banners: ${errorText(error, "verifique as tabelas e as políticas RLS")}`);
+      setProducts([]);
+      setBanners([]);
+    }
   }, [qc]);
   useEffect(() => {
-    load();
-    supabase.from("store_settings").select("*").eq("store_slug", ACTIVE_STORE_SLUG).maybeSingle().then(({ data }) => {
-      setAnnouncement(data?.announcement ?? "");
-      const c = Array.isArray(data?.coupons) ? (data.coupons as { code: string; percent: number }[]) : [];
-      setCoupons(c.map((x) => `${x.code}:${x.percent}`).join(", "));
-    });
+    void load();
+    const loadSettings = async () => {
+      try {
+        const { data, error } = await supabase.from("store_settings").select("*").eq("store_slug", STORE_SLUG).maybeSingle();
+        if (error) throw error;
+        setAnnouncement(data?.announcement ?? "");
+        const c = Array.isArray(data?.coupons) ? (data.coupons as { code: string; percent: number }[]) : [];
+        setCoupons(c.map((x) => `${x.code}:${x.percent}`).join(", "));
+      } catch (error) {
+        toast.error(`Não foi possível carregar as configurações: ${errorText(error, "verifique a tabela store_settings")}`);
+      }
+    };
+    void loadSettings();
   }, [load]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const row = toRow(form);
-    const { error } = form.id
-      ? await supabase.from("products").update(row).eq("id", form.id).eq("store_slug", ACTIVE_STORE_SLUG)
-      : await supabase.from("products").insert(row);
-    if (error) return toast.error(error.message);
-    toast.success("Produto salvo"); setForm(EMPTY); load(); return undefined;
+    try {
+      const row = toRow(form);
+      const { error } = form.id
+        ? await supabase.from("products").update(row).eq("id", form.id).eq("store_slug", STORE_SLUG)
+        : await supabase.from("products").insert(row);
+      if (error) throw error;
+      toast.success("Produto salvo");
+      setForm(EMPTY);
+      await load();
+    } catch (error) {
+      toast.error(`Não foi possível salvar o produto: ${errorText(error, "verifique a tabela products e as políticas RLS")}`);
+    }
   };
 
   const del = async (id: string) => {
     if (!confirm("Excluir este produto?")) return;
-    const { error } = await supabase.from("products").delete().eq("id", id).eq("store_slug", ACTIVE_STORE_SLUG);
-    if (error) toast.error(error.message); else load();
+    try {
+      const { error } = await supabase.from("products").delete().eq("id", id).eq("store_slug", STORE_SLUG);
+      if (error) throw error;
+      await load();
+    } catch (error) {
+      toast.error(`Não foi possível excluir o produto: ${errorText(error, "tente novamente")}`);
+    }
   };
 
   const importBulk = async () => {
@@ -149,16 +289,31 @@ function Dashboard({ email }: { email: string }) {
       const [name = "", price = "0", category = "polo", sizes = "", image_url = "", material = "", description = ""] = line.split(";").map((x) => x.trim());
       return toRow({ ...EMPTY, name, price, category, sizes: sizes.replace(/\s+/g, ","), image_url, material, description });
     }).filter((r) => r.name);
-    if (!rows.length) return toast.error("Nenhuma linha válida");
-    const { error } = await supabase.from("products").insert(rows);
-    if (error) return toast.error(error.message);
-    toast.success(`${rows.length} produtos importados`); setBulk(""); load(); return undefined;
+    if (!rows.length) {
+      toast.error("Nenhuma linha válida");
+      return;
+    }
+    try {
+      const { error } = await supabase.from("products").insert(rows);
+      if (error) throw error;
+      toast.success(`${rows.length} produtos importados`);
+      setBulk("");
+      await load();
+    } catch (error) {
+      toast.error(`Não foi possível importar os produtos: ${errorText(error, "verifique os dados e as políticas RLS")}`);
+    }
   };
 
   const saveSettings = async () => {
-    const parsed = list(coupons).map((c) => { const [code = "", pct = "0"] = c.split(":"); return { code: code.trim().toUpperCase(), percent: Number(pct) || 0 }; }).filter((c) => c.code);
-    const { error } = await supabase.from("store_settings").upsert({ store_slug: ACTIVE_STORE_SLUG, announcement: announcement || null, coupons: parsed });
-    if (error) toast.error(error.message); else { toast.success("Configurações salvas"); qc.invalidateQueries({ queryKey: ["store_settings"] }); }
+    try {
+      const parsed = list(coupons).map((c) => { const [code = "", pct = "0"] = c.split(":"); return { code: code.trim().toUpperCase(), percent: Number(pct) || 0 }; }).filter((c) => c.code);
+      const { error } = await supabase.from("store_settings").upsert({ store_slug: STORE_SLUG, announcement: announcement || null, coupons: parsed });
+      if (error) throw error;
+      toast.success("Configurações salvas");
+      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
+    } catch (error) {
+      toast.error(`Não foi possível salvar as configurações: ${errorText(error, "verifique a tabela store_settings e as políticas RLS")}`);
+    }
   };
 
   const handleUpload = async (file: File | undefined, kind: "products" | "banners") => {
@@ -181,29 +336,32 @@ function Dashboard({ email }: { email: string }) {
       toast.error("Informe uma URL ou envie uma imagem");
       return;
     }
-    const { error } = await supabase.from("hero_banners").insert({
-      store_slug: ACTIVE_STORE_SLUG,
-      image_url: bannerUrl.trim(),
-      position: banners.length,
-      active: true,
-    });
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      const { error } = await supabase.from("hero_banners").insert({
+        store_slug: STORE_SLUG,
+        image_url: bannerUrl.trim(),
+        position: banners.length,
+        active: true,
+      });
+      if (error) throw error;
+      setBannerUrl("");
+      toast.success("Banner salvo");
+      await load();
+      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
+    } catch (error) {
+      toast.error(`Não foi possível salvar o banner: ${errorText(error, "verifique a tabela hero_banners e as políticas RLS")}`);
     }
-    setBannerUrl("");
-    toast.success("Banner salvo");
-    await load();
-    qc.invalidateQueries({ queryKey: ["store_settings"] });
   };
 
   const deleteBanner = async (id: string) => {
-    const { error } = await supabase.from("hero_banners").delete().eq("id", id).eq("store_slug", ACTIVE_STORE_SLUG);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      const { error } = await supabase.from("hero_banners").delete().eq("id", id).eq("store_slug", STORE_SLUG);
+      if (error) throw error;
       toast.success("Banner removido");
       await load();
-      qc.invalidateQueries({ queryKey: ["store_settings"] });
+      await qc.invalidateQueries({ queryKey: ["store_settings", STORE_SLUG] });
+    } catch (error) {
+      toast.error(`Não foi possível remover o banner: ${errorText(error, "tente novamente")}`);
     }
   };
 
@@ -213,7 +371,7 @@ function Dashboard({ email }: { email: string }) {
     <div className="mx-auto max-w-6xl px-6 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div><h1 className="font-display text-3xl">Painel {STORE_CONFIG.name || "da loja"}</h1><p className="text-xs text-muted-foreground">{email}</p></div>
-        <div className="flex gap-2"><Button variant="outline" asChild><Link to="/">Ver loja</Link></Button><Button variant="ghost" onClick={() => supabase.auth.signOut()}>Sair</Button></div>
+        <div className="flex gap-2"><Button variant="outline" asChild><Link to="/">Ver loja</Link></Button><Button variant="ghost" onClick={() => void safeSignOut()}>Sair</Button></div>
       </div>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_1.2fr]">
